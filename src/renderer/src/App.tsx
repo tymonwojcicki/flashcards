@@ -32,7 +32,7 @@ function CurrentPage(): React.JSX.Element {
     case 'settings':
       return <SettingsPage tab={route.tab} deckId={route.deckId} />
     case 'import':
-      return <ImportPage deckId={route.deckId} />
+      return <ImportPage deckId={route.deckId} replace={route.replace} />
   }
 }
 

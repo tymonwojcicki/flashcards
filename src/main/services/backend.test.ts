@@ -447,6 +447,32 @@ describe('import / export', () => {
     }
   })
 
+  it('replace keeps matching cards with their progress, adds new ones, trashes the rest, leaves sub-decks alone', async () => {
+    const [lec] = decks.ensureDeckPath(col, 'Econ::Lecture 1')
+    const [sub] = decks.ensureDeckPath(col, 'Econ::Lecture 1::Extra')
+    const same = notes.createNote(col, { deckId: lec, front: 'a &lt; b', back: 'old', tags: ['t'], reverse: false })
+    notes.createNote(col, { deckId: lec, front: 'gone', back: 'x', tags: [], reverse: false })
+    notes.createNote(col, { deckId: sub, front: 'child', back: 'x', tags: [], reverse: false })
+    const cardId = notes.browse(col, { search: 'old' }).rows[0].cardId
+    await study.answer(col, cardId, Rating.Good, 1000)
+    const rows = [
+      { front: 'a < b', back: 'new back', deckPath: 'Elsewhere' },
+      { front: 'fresh', back: 'y' },
+      { front: '', back: 'skip' }
+    ]
+    const target = { replaceDeckId: lec }
+    const preview = io.previewImport(col, rows, target)
+    expect(preview).toEqual({ notes: 1, cards: 1, decksCreated: 0, skipped: 1, kept: 1, removed: 1 })
+    const { deckId, ...res } = await io.importRows(col, rows, target, memPort())
+    expect(res).toEqual(preview)
+    expect(deckId).toBe(lec)
+    expect(notes.getNote(col, same.id)).toMatchObject({ back: 'new back', tags: ['t'] })
+    expect(notes.browse(col, { search: 'new back' }).rows[0].state).not.toBe(CardState.New)
+    expect(notes.browse(col, { search: 'gone' }).rows).toHaveLength(0)
+    expect(notes.browse(col, { search: 'child' }).rows[0].deckId).toBe(sub)
+    expect(notes.browse(col, { search: 'fresh' }).rows[0].deckId).toBe(lec)
+  })
+
   it('preview counts the decks the import creates, including the target and intermediate decks', () => {
     decks.ensureDeckPath(col, 'Econ')
     const rows = [

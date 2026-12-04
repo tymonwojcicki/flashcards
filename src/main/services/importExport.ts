@@ -4,7 +4,8 @@ import type { BaseCollection as Collection } from '../db/core'
 import { newId, placeholders } from '../db/core'
 import type { Id, ImportResult, ImportRow, ImportTarget } from '../../shared/types'
 import { createDeck, deckPathPlanner, ensureDeckPath, getDeck, subtreeIds } from './decks'
-import { createNote, encodeTags, decodeTags, insertCard } from './notes'
+import { createNote, encodeTags, decodeTags, insertCard, updateNote } from './notes'
+import { trashNotes } from './trash'
 import { base64ToBytes, referencedMedia, saveMedia, type MediaPort } from './mediaCore'
 
 const FDECK_VERSION = 1
@@ -68,6 +69,7 @@ function walkRows<D>(
     return deck
   }
   let fallback: D | undefined
+  if (target && 'replaceDeckId' in target) throw new Error('Use replaceRows for replace imports')
   if (target && 'newDeck' in target) fallback = use(target.newDeck)
   else if (target) fallback = target.deckId as D
   for (const r of rows) {
@@ -83,8 +85,51 @@ function walkRows<D>(
   return [res, fallback]
 }
 
+/**
+ * Replace a deck's own cards (not its sub-decks) with `rows` (fronts already converted to HTML).
+ * A row whose front matches an existing note keeps that note and its progress (back and tags are
+ * updated); other rows become new notes; old notes left unmatched go to Trash. `write: false` only counts.
+ */
+function replaceRows(col: Collection, deckId: Id, rows: ImportRow[], write: boolean): ImportResult {
+  const pool = new Map<string, Id[]>()
+  const existing = col.all<{ id: Id; front: string }>(
+    'SELECT id, front FROM notes WHERE deck_id = ? ORDER BY created_at',
+    [deckId]
+  )
+  for (const n of existing) {
+    const ids = pool.get(n.front) ?? []
+    ids.push(n.id)
+    pool.set(n.front, ids)
+  }
+  const res: ImportResult = { notes: 0, cards: 0, decksCreated: 0, skipped: 0, kept: 0, removed: 0 }
+  for (const r of rows) {
+    if (!r.front) {
+      res.skipped++
+      continue
+    }
+    const id = pool.get(r.front)?.shift()
+    if (id) {
+      res.kept!++
+      if (write) updateNote(col, id, { back: r.back, tags: r.tags?.length ? r.tags : undefined })
+    } else {
+      res.notes++
+      res.cards++
+      if (write) createNote(col, { deckId, front: r.front, back: r.back, tags: r.tags ?? [], reverse: false })
+    }
+  }
+  const removed = [...pool.values()].flat()
+  res.removed = removed.length
+  if (write) trashNotes(col, removed)
+  return res
+}
+
 /** What importRows would do with these rows, without writing anything. */
 export function previewImport(col: Collection, rows: ImportRow[], target: ImportTarget): ImportResult {
+  // shortcut: preview matches fronts before images are stored, so a front with an image may count as new here but match on import.
+  if (target && 'replaceDeckId' in target) {
+    const html = rows.map((r) => ({ ...r, front: r.front?.trim() ? cellToHtml(r.front) : '' }))
+    return replaceRows(col, target.replaceDeckId, html, false)
+  }
   const plan = deckPathPlanner(col)
   return walkRows(rows, target, (path) => [null, plan(path)], () => {})[0]
 }
@@ -105,6 +150,10 @@ export async function importRows(
       front: front ? await importImages(cellToHtml(front), port, resolveImage) : '',
       back: await importImages(cellToHtml(r.back ?? ''), port, resolveImage)
     })
+  }
+  if (target && 'replaceDeckId' in target) {
+    const deckId = target.replaceDeckId
+    return col.tx(() => ({ ...replaceRows(col, deckId, prepared, true), deckId }))
   }
   return col.tx(() => {
     const [res, deckId] = walkRows<Id>(

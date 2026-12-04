@@ -222,10 +222,16 @@ export interface ImportResult {
   skipped: number
   /** CSV import: the deck that rows without a deck path went to. */
   deckId?: Id
+  /** Replace mode: existing cards matched by front (progress kept), and old cards moved to Trash. */
+  kept?: number
+  removed?: number
 }
 
-/** Where CSV rows without a deck path go: an existing deck, a new deck path, or null for "Imported". */
-export type ImportTarget = { deckId: Id } | { newDeck: string } | null
+/**
+ * Where CSV rows without a deck path go: an existing deck, a new deck path, or null for "Imported".
+ * `replaceDeckId` replaces that deck's own cards (not its sub-decks) with the rows; deck paths are ignored.
+ */
+export type ImportTarget = { deckId: Id } | { newDeck: string } | { replaceDeckId: Id } | null
 
 export interface PickedTextFile {
   path: string

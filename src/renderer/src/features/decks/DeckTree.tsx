@@ -18,6 +18,7 @@ import {
   Sparkles,
   Target,
   Trash2,
+  Replace,
   Zap
 } from 'lucide-react'
 import type { DeckNode, Id, StudyMode } from '@shared/types'
@@ -215,6 +216,11 @@ export function DeckTree({ tree, onAddSub, onMove, onExport, focusId }: DeckTree
     },
     { type: 'separator' },
     { label: 'Export…', icon: <Download size={16} />, onSelect: () => onExport(d) },
+    {
+      label: 'Replace cards…',
+      icon: <Replace size={16} />,
+      onSelect: () => navigate({ name: 'import', deckId: d.id, replace: true })
+    },
     { type: 'separator' },
     { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onSelect: () => void remove(d) }
   ]

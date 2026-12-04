@@ -11,7 +11,7 @@ export type Route =
   | { name: 'study'; deckId: string; mode: StudyMode }
   | { name: 'stats'; deckId?: string }
   | { name: 'settings'; tab?: 'general' | 'scheduling' | 'data'; deckId?: string }
-  | { name: 'import'; deckId?: string }
+  | { name: 'import'; deckId?: string; replace?: boolean }
 
 interface AppState {
   prefs: Prefs
