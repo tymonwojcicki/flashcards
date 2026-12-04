@@ -2,7 +2,7 @@
 
 Spaced-repetition flashcards (FSRS) with nested decks, math and images.
 
-> Vibe-coded in about a day with Claude Code. I directed it and tested it.
+Vibe-coded in about a day with Claude Code. I directed it and tested it.
 
 ## Use it
 
@@ -11,7 +11,7 @@ Spaced-repetition flashcards (FSRS) with nested decks, math and images.
 
 ## Features
 
-- Nested decks (`Economics::Micro::Elasticity`)
+- Nested decks e.g. Economics -> Microeconomics -> Elasticity 
 - Cards with text, math (visual editor, Σ button) and pasted images
 - Study modes: Study, Review only, Learn new, Practice all, Weak spots
 - CSV / TSV import
