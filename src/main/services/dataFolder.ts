@@ -3,14 +3,16 @@
 // backups, conflict files, startup state, switching folder and restore. Clears undo whenever the
 // collection's contents change underneath it.
 // IMPORTANT: no Node or DOM imports — shared by every platform.
-import type { SqlJsStatic } from 'sql.js'
+import type { Database, SqlJsStatic } from 'sql.js'
 import { BaseCollection, DB_FILE } from '../db/core'
 import { BACKUP_DIR, backupsToDelete, isConflictName, isForeignLock, isTakenOver, stamp } from './backupCore'
 import { MEDIA_DIR } from './mediaCore'
 import { clearUndo } from './study'
 import { onOpen } from './startup'
 import type { MainEvent } from '../../shared/api'
-import type { LockStatus, StartupState } from '../../shared/types'
+import type { FolderClash, KeepCards, LockStatus, StartupState } from '../../shared/types'
+
+const countNotes = (db: Database): number => Number(db.exec('SELECT COUNT(*) FROM notes')[0]?.values[0][0] ?? 0)
 
 /** Paths are like "collection.db", "media/abc.png", "backups/x.db". */
 export interface DataStore {
@@ -154,10 +156,10 @@ export class DataFolderSession {
   }
 
   // ----- lock -----
-  private async readLock(): Promise<LockData | null> {
-    if (!this.folder) return null
+  private async readLock(store = this.store): Promise<LockData | null> {
+    if (store.kind !== 'folder') return null
     try {
-      const raw = await this.store.read(LOCK_FILE)
+      const raw = await store.read(LOCK_FILE)
       return raw ? (JSON.parse(new TextDecoder().decode(raw)) as LockData) : null
     } catch {
       return null
@@ -282,9 +284,30 @@ export class DataFolderSession {
   }
 
   // ----- switching folder -----
-  /** Switch to `target`. Copies the current collection and media there if it has no collection. */
-  async switchTo(target: DataStore): Promise<StartupState> {
-    if (!(await target.exists(DB_FILE))) {
+  /**
+   * Switch to `target`. Copies the current collection and media there if it has no collection.
+   * If it has one, `keep` says which cards the folder keeps; without `keep` nothing changes and the
+   * card counts are returned so the user can choose. 'mine' saves the folder's collection in backups/ first.
+   */
+  async switchTo(target: DataStore, keep?: KeepCards): Promise<StartupState | FolderClash> {
+    const theirs = await target.read(DB_FILE)
+    if (theirs && !keep) {
+      const probe = new (await this.opts.sql()).Database(theirs)
+      try {
+        return { myCards: countNotes(this.col.db), folderCards: countNotes(probe) }
+      } finally {
+        probe.close()
+      }
+    }
+    if (!theirs || keep === 'mine') {
+      if (theirs) {
+        const lock = await this.readLock(target)
+        if (lock && isForeignLock(lock, this.opts.device())) {
+          throw new Error(`Close Flashcards on ${lock.device} first: it is using this folder.`)
+        }
+        // Not named like a rolling backup, so it is never pruned.
+        await target.write(`${BACKUP_DIR}/replaced-${stamp()}.db`, theirs)
+      }
       await this.col.flush()
       await target.write(DB_FILE, this.col.exportBytes())
       for (const f of await this.store.list(MEDIA_DIR)) {

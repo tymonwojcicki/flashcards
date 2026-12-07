@@ -4,6 +4,7 @@ import { dialog, ipcMain, net, protocol, shell, BrowserWindow } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { state } from './app'
 import type { Api, IpcResult } from '../shared/api'
+import type { StartupState } from '../shared/types'
 import * as decks from './services/decks'
 import * as notes from './services/notes'
 import * as study from './services/study'
@@ -19,6 +20,8 @@ const c = () => state.col
 
 /** Backup file chosen by pickBackup, waiting for the user's confirmation. */
 let pendingBackup: Uint8Array | null = null
+/** Folder chosen by chooseDataDir that already has a collection, waiting for finishDataDir. */
+let pendingDataDir: string | null = null
 
 const handlers: Handlers = {
   // app
@@ -32,7 +35,14 @@ const handlers: Handlers = {
       properties: ['openDirectory', 'createDirectory']
     })
     if (r.canceled || !r.filePaths[0]) return null
-    return state.switchDataDir(r.filePaths[0])
+    pendingDataDir = r.filePaths[0]
+    return state.switchDataDir(pendingDataDir)
+  },
+  finishDataDir: async (keep) => {
+    if (!pendingDataDir) throw new Error('No data folder chosen.')
+    const s = await state.switchDataDir(pendingDataDir, keep)
+    pendingDataDir = null
+    return s as StartupState // with `keep`, switchDataDir always switches
   },
   openDataDir: () => {
     void shell.openPath(c().dir)

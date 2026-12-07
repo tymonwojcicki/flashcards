@@ -342,12 +342,54 @@ describe.each(ADAPTERS)('$name store', ({ folder }) => {
       expect(events).toContain('collection-reloaded')
     })
 
-    it('opens the collection already in the target folder', async () => {
-      await session.open(folder('Old'))
+    /** This device has its own cards; the target folder already has another device's collection. */
+    async function clash() {
+      const from = folder('Old')
+      await session.open(from)
+      await answerOne()
       const to = folder('New')
-      await to.write(DB_FILE, await otherCollection('there'))
-      await session.switchTo(to)
+      const theirs = await otherCollection('there')
+      await to.write(DB_FILE, theirs)
+      return { from, to, theirs }
+    }
+
+    it('a folder that already has a collection: changes nothing and returns both card counts', async () => {
+      const { from, to, theirs } = await clash()
+      const mine = fronts()
+      const res = await session.switchTo(to)
+      expect(res).toEqual({ myCards: mine.length, folderCards: 1 })
+      expect(fronts()).toEqual(mine)
+      expect(session.store).toBe(from)
+      expect(await to.read(DB_FILE)).toEqual(theirs)
+      expect(to.lock()).toBeNull()
+    })
+
+    it('keeping the folder\'s cards opens them and leaves this device\'s in the old folder', async () => {
+      const { from, to } = await clash()
+      const mine = fronts()
+      await session.switchTo(to, 'folder')
       expect(fronts()).toEqual(['there'])
+      const old = await Collection.memory(WASM)
+      old.restoreFrom((await from.read(DB_FILE))!)
+      expect(old.all<{ front: string }>('SELECT front FROM notes').map((n) => n.front)).toEqual(mine)
+    })
+
+    it('keeping this device\'s cards replaces the folder\'s, after saving them in backups', async () => {
+      const { to, theirs } = await clash()
+      const mine = fronts()
+      await session.switchTo(to, 'mine')
+      expect(fronts()).toEqual(mine)
+      const saved = to.names(BACKUP_DIR).filter((n) => n.startsWith('replaced-'))
+      expect(saved).toHaveLength(1)
+      expect(await to.read(`${BACKUP_DIR}/${saved[0]}`)).toEqual(theirs)
+    })
+
+    it('refuses to replace the folder\'s cards while another device has it open', async () => {
+      const { from, to, theirs } = await clash()
+      to.setLock('LAPTOP', Date.now(), Date.now())
+      await expect(session.switchTo(to, 'mine')).rejects.toThrow('LAPTOP')
+      expect(await to.read(DB_FILE)).toEqual(theirs)
+      expect(session.store).toBe(from)
     })
   })
 

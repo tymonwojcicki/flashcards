@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Cloud, DatabaseBackup, FolderOpen, FolderSync, Upload } from 'lucide-react'
-import { Button, Panel, Switch, Well, confirm, toast, toastError } from '@renderer/components/ui'
+import { Button, Panel, Switch, Well, choose, confirm, toast, toastError } from '@renderer/components/ui'
 import { useApp } from '@renderer/store/app'
 import { UsagePanel } from './UsagePanel'
 
@@ -52,7 +52,26 @@ export function DataTab(): React.JSX.Element {
 
   const change = async (): Promise<void> => {
     try {
-      const res = await window.api.chooseDataDir()
+      let res = await window.api.chooseDataDir()
+      if (res && 'folderCards' in res) {
+        const choice = await choose({
+          title: 'This folder already has cards',
+          message: (
+            <>
+              The folder has {res.folderCards} cards and this device has {res.myCards}. Which should the folder
+              keep? Every device using the folder will see them.
+              <br />
+              <br />
+              If you keep the folder's cards, this device's cards stay in its old folder. If you keep this device's
+              cards, the folder's cards are saved in its <code>backups</code> folder.
+            </>
+          ),
+          confirmLabel: `Keep the folder's ${res.folderCards}`,
+          altLabel: `Keep this device's ${res.myCards}`
+        })
+        if (!choice) return
+        res = await window.api.finishDataDir(choice === 'alt' ? 'mine' : 'folder')
+      }
       if (!res) return
       useApp.getState().setStartup(res)
       await useApp.getState().refreshDecks()

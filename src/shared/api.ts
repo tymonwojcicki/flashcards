@@ -7,11 +7,13 @@ import type {
   CollectionSettings,
   Deck,
   DeckNode,
+  FolderClash,
   Id,
   ImportResult,
   ImportRow,
   ImportTarget,
   IntervalPreview,
+  KeepCards,
   Note,
   PickedTextFile,
   Preset,
@@ -33,8 +35,13 @@ export interface Api {
   openReadOnly(): StartupState
   /** Replace the main collection with a conflicted copy (current one is backed up), or delete the copy. */
   resolveConflict(file: string, action: 'use' | 'discard'): StartupState
-  /** Open folder picker; switches data folder. If folder has no collection, current data is copied there. */
-  chooseDataDir(): StartupState | null
+  /**
+   * Open folder picker; switches data folder. If folder has no collection, current data is copied there.
+   * If it has one, nothing changes yet: returns the card counts, and finishDataDir switches.
+   */
+  chooseDataDir(): StartupState | FolderClash | null
+  /** Switch to the folder chooseDataDir found a collection in, keeping this device's cards or the folder's. */
+  finishDataDir(keep: KeepCards): StartupState
   openDataDir(): void
   backupNow(): string
   /** Browser-only storage: download a backup if enabled and the last one is 7+ days old. Returns the file name, else null. */
@@ -123,7 +130,7 @@ export type ApiMethod = keyof Api
 
 /** Runtime list of methods (the preload needs names; contextBridge can't expose a Proxy). */
 export const API_METHODS = [
-  'getStartupState', 'forceUnlock', 'openReadOnly', 'resolveConflict', 'chooseDataDir', 'openDataDir', 'backupNow', 'runAutoBackup', 'getAutoBackup', 'setAutoBackup', 'pickBackup', 'restoreBackup',
+  'getStartupState', 'forceUnlock', 'openReadOnly', 'resolveConflict', 'chooseDataDir', 'finishDataDir', 'openDataDir', 'backupNow', 'runAutoBackup', 'getAutoBackup', 'setAutoBackup', 'pickBackup', 'restoreBackup',
   'listTrash', 'restoreTrash', 'deleteTrashForever', 'emptyTrash',
   'getPrefs', 'setPrefs', 'getCollectionSettings', 'setCollectionSettings',
   'getDeckTree', 'createDeck', 'createDeckPath', 'renameDeck', 'moveDeck', 'deleteDeck', 'setDeckCollapsed', 'setDeckPreset', 'getDeckPreset',

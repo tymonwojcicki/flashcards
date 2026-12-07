@@ -7,7 +7,7 @@ import { loadSqlJs } from './db/collection'
 import { DataFolderSession } from './services/dataFolder'
 import { NodeStore } from './services/nodeStore'
 import { PrefsStore } from './services/prefs'
-import type { StartupState } from '../shared/types'
+import type { FolderClash, KeepCards, StartupState } from '../shared/types'
 import type { MainEvent } from '../shared/api'
 
 class AppState {
@@ -31,11 +31,11 @@ class AppState {
     await this.session.open(new NodeStore(this.dataDir))
   }
 
-  /** Switch to a new data folder. Copies current data if the target has no collection. */
-  async switchDataDir(target: string): Promise<StartupState> {
+  /** Switch to a new data folder (see DataFolderSession.switchTo). */
+  async switchDataDir(target: string, keep?: KeepCards): Promise<StartupState | FolderClash> {
     if (path.resolve(target) === path.resolve(this.col.dir)) return this.session.startupState()
-    const state = await this.session.switchTo(new NodeStore(target))
-    this.prefs.set({ dataDir: target })
+    const state = await this.session.switchTo(new NodeStore(target), keep)
+    if ('dataDir' in state) this.prefs.set({ dataDir: target })
     return state
   }
 
