@@ -12,9 +12,9 @@ import { safeFileName, stamp } from '../main/services/backupCore'
 import { DataFolderSession, type DataStore } from '../main/services/dataFolder'
 import type { Api, MainEvent, RendererApi } from '../shared/api'
 import { API_METHODS } from '../shared/api'
-import { DEFAULT_PREFS, type Prefs } from '../shared/types'
+import { DEFAULT_PREFS, type FolderClash, type KeepCards, type Prefs, type StartupState } from '../shared/types'
 import { takeLaunchFile } from '../renderer/src/lib/launchFile'
-import { FolderStore, pickFolder, rememberFolder } from './storage'
+import { FolderStore, pickFolder, rememberFolder, type DirHandle } from './storage'
 
 let SQL: SqlJsStatic | null = null
 const sqlJs = async () => (SQL ??= await initSqlJs({ locateFile: () => wasmUrl }))
@@ -147,6 +147,8 @@ export class WebBackend {
   media = new MediaUrls(() => mediaPort(this.store))
   /** Backup file chosen by pickBackup, waiting for the user's confirmation. */
   private pendingBackup: Uint8Array | null = null
+  /** Folder chosen by chooseDataDir, waiting for finishDataDir if it already has a collection. */
+  private pendingFolder: DirHandle | null = null
 
   get col() {
     return this.session.col
@@ -158,6 +160,16 @@ export class WebBackend {
   async open(store: DataStore): Promise<void> {
     this.media.reset()
     await this.session.open(store)
+  }
+
+  /** Remember the folder only once the session has actually switched to it. */
+  private async switchFolder(h: DirHandle, keep?: KeepCards): Promise<StartupState | FolderClash> {
+    const s = await this.session.switchTo(new FolderStore(h), keep)
+    if ('dataDir' in s) {
+      await rememberFolder(h)
+      this.media.reset()
+    }
+    return s
   }
 
   // ----- events -----
@@ -194,11 +206,14 @@ export class WebBackend {
       openReadOnly: () => this.session.openReadOnly(),
       resolveConflict: (file, action) => this.session.resolveConflict(file, action),
       chooseDataDir: async () => {
-        const h = await pickFolder()
-        if (!h) return null
-        await rememberFolder(h)
-        this.media.reset()
-        return this.session.switchTo(new FolderStore(h))
+        this.pendingFolder = await pickFolder()
+        return this.pendingFolder ? this.switchFolder(this.pendingFolder) : null
+      },
+      finishDataDir: async (keep) => {
+        if (!this.pendingFolder) throw new Error('No data folder chosen.')
+        const s = await this.switchFolder(this.pendingFolder, keep)
+        this.pendingFolder = null
+        return s as StartupState // with `keep`, switchTo always switches
       },
       openDataDir: () => {},
       backupNow: async () => {

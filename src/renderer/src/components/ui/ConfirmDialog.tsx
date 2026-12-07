@@ -10,12 +10,15 @@ export interface ConfirmOptions {
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
+  /** A third button, between Cancel and Confirm (see `choose`). */
+  altLabel?: string
 }
 
 export interface ConfirmDialogProps extends ConfirmOptions {
   open: boolean
   onConfirm: () => void
   onCancel: () => void
+  onAlt?: () => void
 }
 
 /** Controlled confirm dialog. Cancel is focused first for danger actions. */
@@ -26,8 +29,10 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   danger,
+  altLabel,
   onConfirm,
-  onCancel
+  onCancel,
+  onAlt
 }: ConfirmDialogProps): React.JSX.Element {
   const confirmRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -43,6 +48,7 @@ export function ConfirmDialog({
           <Button ref={cancelRef} variant="ghost" onClick={onCancel}>
             {cancelLabel}
           </Button>
+          {altLabel && <Button onClick={onAlt}>{altLabel}</Button>}
           <Button ref={confirmRef} variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
             {confirmLabel}
           </Button>
@@ -53,12 +59,17 @@ export function ConfirmDialog({
 }
 
 interface Pending extends ConfirmOptions {
-  resolve: (v: boolean) => void
+  resolve: (v: boolean | 'alt') => void
 }
 const useConfirmStore = create<{ pending: Pending | null }>(() => ({ pending: null }))
 
 /** Imperative confirm. Requires <DialogHost /> mounted once. */
 export function confirm(opts: ConfirmOptions): Promise<boolean> {
+  return choose({ ...opts, altLabel: undefined }) as Promise<boolean>
+}
+
+/** Like confirm, with a third button (`altLabel`) that resolves to 'alt'. */
+export function choose(opts: ConfirmOptions): Promise<boolean | 'alt'> {
   return new Promise((resolve) => {
     useConfirmStore.getState().pending?.resolve(false)
     useConfirmStore.setState({ pending: { ...opts, resolve } })
@@ -67,11 +78,19 @@ export function confirm(opts: ConfirmOptions): Promise<boolean> {
 
 export function DialogHost(): React.JSX.Element {
   const pending = useConfirmStore((s) => s.pending)
-  const close = (v: boolean): void => {
+  const close = (v: boolean | 'alt'): void => {
     pending?.resolve(v)
     useConfirmStore.setState({ pending: null })
   }
   const { resolve: _r, ...opts } = pending ?? { title: '' }
   void _r
-  return <ConfirmDialog {...opts} open={!!pending} onConfirm={() => close(true)} onCancel={() => close(false)} />
+  return (
+    <ConfirmDialog
+      {...opts}
+      open={!!pending}
+      onConfirm={() => close(true)}
+      onCancel={() => close(false)}
+      onAlt={() => close('alt')}
+    />
+  )
 }

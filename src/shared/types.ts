@@ -252,6 +252,15 @@ export interface StartupState {
   readOnly: boolean
 }
 
+/** Which cards a chosen data folder keeps when it already has a collection. */
+export type KeepCards = 'mine' | 'folder'
+
+/** The chosen data folder already has a collection: nothing changed yet, the user picks which cards to keep. */
+export interface FolderClash {
+  myCards: number
+  folderCards: number
+}
+
 export interface DayStats {
   day: string // YYYY-MM-DD
   reviews: number

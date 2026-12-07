@@ -6,7 +6,7 @@ export { Input, Textarea, Select, Switch, Slider, Field, useFieldId } from './Fi
 export type { FieldProps, SelectProps, SelectOption, SwitchProps, SliderProps } from './Fields'
 export { Dialog } from './Dialog'
 export type { DialogProps } from './Dialog'
-export { ConfirmDialog, DialogHost, confirm } from './ConfirmDialog'
+export { ConfirmDialog, DialogHost, choose, confirm } from './ConfirmDialog'
 export type { ConfirmDialogProps, ConfirmOptions } from './ConfirmDialog'
 export { Tooltip } from './Tooltip'
 export { DropdownMenu, ContextMenu } from './Menus'
